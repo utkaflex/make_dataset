@@ -16,6 +16,8 @@ let active
 let busy = false
 let dirty = false
 const download = $('download-zip')
+const share = $('share-zip')
+let shareData
 
 const sampleKey = index => `${symbols[Math.floor(index / 3)]}/${index % 3 + 1}`
 const newDataset = settings => ({ uuid: crypto.randomUUID(), index: 0, settings, revision: 0 })
@@ -354,8 +356,8 @@ async function save() {
   announce(`Образ ${key} сохранён. Готово ${samples.size} из ${total}.`)
 }
 
-async function validatePng(image, checkContext) {
-  const signature = new Uint8Array(await image.png.slice(0, 8).arrayBuffer())
+async function validatePng(image, bytes, checkContext) {
+  const signature = bytes.subarray(0, 8)
   if (signature.join(',') !== '137,80,78,71,13,10,26,10') {
     throw new Error(`Файл ${image.key} не является PNG.`)
   }
@@ -385,6 +387,8 @@ function clearDownload() {
   if (download.hasAttribute('href')) URL.revokeObjectURL(download.href)
   download.removeAttribute('href')
   download.hidden = true
+  share.hidden = true
+  shareData = undefined
 }
 
 async function exportZip(final) {
@@ -392,7 +396,7 @@ async function exportZip(final) {
   if (!window.JSZip) throw new Error('Библиотека JSZip не загрузилась. Обновите страницу.')
   const zip = new window.JSZip()
   const root = zip.folder(state.uuid)
-  const checkContext = outputCanvas().getContext('2d', { willReadFrequently: true })
+  const checkContext = final && outputCanvas().getContext('2d', { willReadFrequently: true })
   for (const symbol of symbols) {
     if (final) root.folder(symbol)
     for (let variant = 1; variant <= 3; variant++) {
@@ -402,15 +406,24 @@ async function exportZip(final) {
         if (final) throw new Error(`Отсутствует образ ${key}.`)
         continue
       }
-      await validatePng(image, checkContext)
-      root.file(`${key}.png`, image.png)
+      const bytes = new Uint8Array(await image.png.arrayBuffer())
+      if (final) await validatePng(image, bytes, checkContext)
+      root.file(`${key}.png`, bytes)
     }
   }
   const archive = await zip.generateAsync({ type: 'blob' })
+  const name = final ? `${state.uuid}.zip` : `${state.uuid}-backup.zip`
   download.href = URL.createObjectURL(archive)
-  download.download = final ? `${state.uuid}.zip` : `${state.uuid}-backup.zip`
+  download.download = name
   download.textContent = final ? 'Скачать итоговый ZIP' : 'Скачать резервный ZIP'
   download.hidden = false
+  if (navigator.share && navigator.canShare) {
+    const data = { files: [new File([archive], name, { type: 'application/zip' })] }
+    if (navigator.canShare(data)) {
+      shareData = data
+      share.hidden = false
+    }
+  }
   announce('ZIP подготовлен к скачиванию.')
 }
 
@@ -449,6 +462,16 @@ for (const key of preferences) {
 }
 $('backup').onclick = () => run(() => exportZip(false))
 $('final').onclick = () => run(() => exportZip(true))
+share.onclick = async () => {
+  $('error').hidden = true
+  try {
+    await navigator.share(shareData)
+  } catch (error) {
+    if (error.name !== 'AbortError') {
+      report(new Error('Не удалось открыть меню «Поделиться». Попробуйте ссылку для скачивания ZIP.'))
+    }
+  }
+}
 $('reset').onclick = () => run(async () => {
   if (!confirm('Удалить все образы и начать выборку с новым UUID?')) return
   const fresh = newDataset(state.settings)
