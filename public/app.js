@@ -15,6 +15,7 @@ let background = defaults.background
 let active
 let busy = false
 let dirty = false
+const download = $('download-zip')
 
 const sampleKey = index => `${symbols[Math.floor(index / 3)]}/${index % 3 + 1}`
 const newDataset = settings => ({ uuid: crypto.randomUUID(), index: 0, settings, revision: 0 })
@@ -345,6 +346,7 @@ async function save() {
     next = Array.from({ length: total }, (_, i) => i).find(i => i !== index && !samples.has(sampleKey(i)))
   }
   await commit({ index: next }, image)
+  clearDownload()
   forgetPreview(key)
   samples.set(key, image)
   selectSample()
@@ -379,7 +381,14 @@ async function validatePng(image, checkContext) {
   }
 }
 
+function clearDownload() {
+  if (download.hasAttribute('href')) URL.revokeObjectURL(download.href)
+  download.removeAttribute('href')
+  download.hidden = true
+}
+
 async function exportZip(final) {
+  clearDownload()
   if (!window.JSZip) throw new Error('Библиотека JSZip не загрузилась. Обновите страницу.')
   const zip = new window.JSZip()
   const root = zip.folder(state.uuid)
@@ -398,14 +407,10 @@ async function exportZip(final) {
     }
   }
   const archive = await zip.generateAsync({ type: 'blob' })
-  const url = URL.createObjectURL(archive)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = final ? `${state.uuid}.zip` : `${state.uuid}-backup.zip`
-  document.body.append(link)
-  link.click()
-  link.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 60000)
+  download.href = URL.createObjectURL(archive)
+  download.download = final ? `${state.uuid}.zip` : `${state.uuid}-backup.zip`
+  download.textContent = final ? 'Скачать итоговый ZIP' : 'Скачать резервный ZIP'
+  download.hidden = false
   announce('ZIP подготовлен к скачиванию.')
 }
 
@@ -448,6 +453,7 @@ $('reset').onclick = () => run(async () => {
   if (!confirm('Удалить все образы и начать выборку с новым UUID?')) return
   const fresh = newDataset(state.settings)
   await commit(fresh, null, true)
+  clearDownload()
   for (const key of previews.keys()) forgetPreview(key)
   samples.clear()
   selectSample()

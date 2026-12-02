@@ -47,6 +47,8 @@ input[type=checkbox]{width:26px;height:26px;margin:8px}
 .actions button{font-size:.9375rem}
 .primary{background:var(--accent);color:white;border-color:var(--accent)}
 .gallery-header,.exports{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#download-panel{margin:0}
+#download-zip{display:inline-flex;align-items:center;min-height:44px;margin:8px 0;color:var(--text);font-weight:600;text-decoration:underline}
 .gallery-header{justify-content:space-between;margin:20px 0 16px}
 .gallery-header h1{font-size:1.75rem;letter-spacing:-.04em}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,225px),1fr));gap:12px}
